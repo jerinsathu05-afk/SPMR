@@ -1,0 +1,104 @@
+{
+  "reset_at": "2026-03-22T20:11:37",
+  "total_readings": 40,
+  "prediction": {
+    "health_label": "Poor",
+    "health_color": "#ef4444",
+    "health_idx": 0,
+    "improve_score": 70.0,
+    "proba": [
+      100.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "features": {
+      "avg_bpm": 113.26,
+      "std_bpm": 40.99,
+      "max_bpm": 186.0,
+      "min_bpm": 34.0,
+      "rmssd": 60.38,
+      "avg_act": 17273.93,
+      "max_act": 17739.04,
+      "hr_range": 152.0
+    },
+    "model_active": false
+  },
+  "daily_summary": {
+    "count": 38,
+    "avg_bpm": 106.0,
+    "max_bpm": 186,
+    "min_bpm": 4,
+    "std_bpm": 46.6,
+    "duration_min": 0.6
+  },
+  "suggestions": [
+    {
+      "icon": "\ud83e\uddd8",
+      "title": "High resting heart rate",
+      "body": "Try 5 min of deep belly breathing or a short walk."
+    },
+    {
+      "icon": "\ud83d\udc9a",
+      "title": "Excellent HRV",
+      "body": "Your autonomic nervous system is well-balanced!"
+    },
+    {
+      "icon": "\ud83c\udfc3",
+      "title": "Good activity level",
+      "body": "Add 2 strength sessions/week for better HRV."
+    },
+    {
+      "icon": "\ud83d\udcca",
+      "title": "High BPM variability",
+      "body": "Avoid stimulants and stay hydrated."
+    }
+  ],
+  "train_state": {
+    "phase": "idle",
+    "pct": 0,
+    "message": "Waiting for enough data\u2026",
+    "windows": 0,
+    "rows": 0,
+    "triggered_at": null,
+    "finished_at": null,
+    "train_count": 0
+  },
+  "last_60_bpm": [
+    81,
+    49,
+    130,
+    156,
+    125,
+    144,
+    144,
+    89,
+    157,
+    69,
+    179,
+    161,
+    130,
+    34,
+    156,
+    179,
+    81,
+    125,
+    104,
+    139,
+    73,
+    62,
+    86,
+    50,
+    89,
+    130,
+    96,
+    125,
+    125,
+    73,
+    96,
+    139,
+    186,
+    50,
+    152
+  ]
+}

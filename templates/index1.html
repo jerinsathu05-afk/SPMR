@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Heart Health Monitor</title>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#ffffff;--panel:#0b0f1a;--border:#1a2035;
+  --acc:#e8365d;--acc2:#0ee6b4;--acc3:#6c63ff;
+  --text:#e8eaf6;--muted:#5a6080;
+  --good:#10b981;--poor:#ef4444;--fair:#f59e0b;--excellent:#06b6d4;
+  --warn:#f59e0b;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;overflow-x:hidden}
+
+header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 28px;border-bottom:1px solid var(--border);
+  background:linear-gradient(90deg,rgba(232,54,93,.07),transparent);
+  position:sticky;top:0;z-index:100;backdrop-filter:blur(12px);
+  flex-wrap:wrap;gap:10px;
+}
+.logo{display:flex;align-items:center;gap:10px;font-size:1.1rem;font-weight:800;letter-spacing:-.02em}
+.pulse-dot{width:11px;height:11px;border-radius:50%;background:var(--acc);
+  box-shadow:0 0 10px var(--acc);animation:blink 1.2s infinite}
+@keyframes blink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.75)}}
+.hbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.pill{padding:3px 11px;border-radius:999px;font-size:.7rem;font-family:'Space Mono',monospace;
+  border:1px solid;cursor:default}
+.pill-ok{background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.3);color:var(--good)}
+.pill-warn{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.3);color:var(--warn);animation:blink 1s infinite}
+.pill-ml{background:rgba(6,182,212,.1);border-color:rgba(6,182,212,.3);color:var(--excellent)}
+.btn-reset{padding:5px 14px;border-radius:6px;border:1px solid rgba(239,68,68,.4);
+  background:rgba(239,68,68,.08);color:#ef4444;font-family:'Space Mono',monospace;
+  font-size:.72rem;cursor:pointer;transition:all .2s}
+.btn-reset:hover{background:rgba(239,68,68,.18);border-color:#ef4444}
+.btn-snap{padding:5px 14px;border-radius:6px;border:1px solid rgba(108,99,255,.4);
+  background:rgba(108,99,255,.08);color:var(--acc3);font-family:'Space Mono',monospace;
+  font-size:.72rem;cursor:pointer;transition:all .2s}
+.btn-snap:hover{background:rgba(108,99,255,.18)}
+
+/* ── Grid ── */
+.grid{display:grid;gap:16px;padding:20px 28px;
+  grid-template-columns:repeat(4,1fr);max-width:1600px;margin:0 auto}
+
+.card{background:var(--panel);border:1px solid var(--border);border-radius:14px;
+  padding:20px;position:relative;overflow:hidden;animation:fadeup .45s ease both}
+.card::before{content:'';position:absolute;inset:0;
+  background:radial-gradient(circle at 80% 20%,rgba(108,99,255,.04),transparent 60%);pointer-events:none}
+.card:hover{border-color:#252a40}
+.card-label{font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:10px;font-family:'Space Mono',monospace}
+@keyframes fadeup{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+.card:nth-child(n){animation-delay:calc(var(--i,0)*.05s)}
+
+/* BPM */
+.card-bpm{grid-column:1/2;grid-row:1/3}
+.bpm-value{font-size:5rem;font-weight:800;line-height:1;
+  background:linear-gradient(135deg,#e8365d,#ff7c5c);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.bpm-unit{font-size:.78rem;color:var(--muted);font-family:'Space Mono',monospace;margin-top:3px}
+.bpm-ring{margin-top:16px;position:relative;width:100px;height:100px}
+.bpm-ring svg{transform:rotate(-90deg)}
+.ring-bg{fill:none;stroke:var(--border);stroke-width:8}
+.ring-fg{fill:none;stroke:url(#rg);stroke-width:8;stroke-linecap:round;
+  stroke-dasharray:314;stroke-dashoffset:157;transition:stroke-dashoffset .9s ease}
+.ring-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  flex-direction:column;font-family:'Space Mono',monospace;font-size:.62rem;color:var(--muted);text-align:center}
+
+/* Health */
+.card-health{grid-column:2/3;grid-row:1/2}
+.health-badge{display:inline-flex;align-items:center;gap:8px;padding:7px 15px;
+  border-radius:999px;font-weight:700;font-size:.95rem;margin-bottom:10px;border:1px solid;transition:all .5s}
+.proba-bars{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.proba-row{display:flex;align-items:center;gap:8px;font-size:.7rem;font-family:'Space Mono',monospace}
+.proba-row .plabel{width:64px;color:var(--muted)}
+.pbar-bg{flex:1;height:5px;border-radius:3px;background:var(--border);overflow:hidden}
+.pbar-fg{height:100%;border-radius:3px;transition:width .8s ease}
+.pval{width:34px;text-align:right}
+
+/* Improve */
+.card-improve{grid-column:3/4;grid-row:1/2}
+.improve-arc{position:relative;width:100%;height:88px;overflow:hidden;margin-top:8px}
+.improve-arc svg{width:190px;height:95px;position:absolute;left:50%;transform:translateX(-50%)}
+.arc-bg{fill:none;stroke:var(--border);stroke-width:12;stroke-linecap:round}
+.arc-fg{fill:none;stroke:var(--acc2);stroke-width:12;stroke-linecap:round;
+  stroke-dasharray:282;stroke-dashoffset:282;transition:stroke-dashoffset 1.1s ease}
+.improve-center{position:absolute;bottom:0;left:50%;transform:translateX(-50%);text-align:center}
+.improve-number{font-size:2rem;font-weight:800;color:var(--acc2)}
+.improve-sub{font-size:.62rem;color:var(--muted);font-family:'Space Mono',monospace}
+
+/* Activity */
+.card-activity{grid-column:4/5;grid-row:1/2}
+.act-val{font-size:2.2rem;font-weight:800;color:var(--acc3)}
+.act-bar-wrap{margin-top:12px;height:5px;background:var(--border);border-radius:3px;overflow:hidden}
+.act-bar{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--acc3),#00d4ff);transition:width .9s ease}
+.axes{display:flex;gap:10px;margin-top:12px;font-size:.68rem;font-family:'Space Mono',monospace;color:var(--muted)}
+.axes span{color:var(--text)}
+
+/* Chart */
+.card-chart{grid-column:1/4;grid-row:3/5}
+.chart-wrap{position:relative;height:190px;margin-top:10px}
+
+/* Daily */
+.card-daily{grid-column:4/5;grid-row:2/4}
+.stat-row{display:flex;justify-content:space-between;align-items:center;
+  padding:9px 0;border-bottom:1px solid var(--border);font-family:'Space Mono',monospace}
+.stat-row:last-child{border-bottom:none}
+.stat-key{font-size:.68rem;color:var(--muted)}
+.stat-val{font-size:.88rem;font-weight:700}
+
+/* ── TRAINING PANEL ── */
+.card-train{grid-column:1/3;grid-row:5/6}
+.train-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.train-phase-badge{padding:3px 10px;border-radius:999px;font-size:.65rem;
+  font-family:'Space Mono',monospace;border:1px solid;transition:all .4s}
+.phase-idle{background:rgba(90,96,128,.1);border-color:rgba(90,96,128,.3);color:var(--muted)}
+.phase-building{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.3);color:var(--warn)}
+.phase-scaling{background:rgba(108,99,255,.12);border-color:rgba(108,99,255,.3);color:var(--acc3)}
+.phase-training_clf,.phase-training_reg{background:rgba(14,230,180,.1);border-color:rgba(14,230,180,.3);color:var(--acc2)}
+.phase-saving{background:rgba(232,54,93,.1);border-color:rgba(232,54,93,.3);color:var(--acc)}
+.phase-done{background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.3);color:var(--good)}
+
+.train-bar-wrap{height:8px;background:var(--border);border-radius:4px;overflow:hidden;margin:10px 0}
+.train-bar{height:100%;border-radius:4px;
+  background:linear-gradient(90deg,var(--acc3),var(--acc2));
+  transition:width .6s ease;min-width:3px}
+.train-message{font-size:.75rem;color:var(--text);font-family:'Space Mono',monospace;
+  min-height:1.4em;transition:all .3s}
+.train-meta{display:flex;gap:16px;margin-top:10px;flex-wrap:wrap}
+.train-meta-item{font-size:.68rem;font-family:'Space Mono',monospace;color:var(--muted)}
+.train-meta-item strong{color:var(--text)}
+
+.train-log{margin-top:12px;max-height:90px;overflow-y:auto;
+  background:rgba(0,0,0,.3);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
+.log-line{font-size:.68rem;font-family:'Space Mono',monospace;color:var(--muted);
+  padding:2px 0;border-bottom:1px solid rgba(255,255,255,.03);line-height:1.5}
+.log-line:last-child{color:var(--text)}
+.log-line.done{color:var(--good)}
+
+/* ── COUNTDOWN ── */
+.card-countdown{grid-column:3/5;grid-row:5/6}
+.countdown-ring-wrap{display:flex;align-items:center;gap:20px;margin-top:10px}
+.countdown-svg{flex-shrink:0}
+.countdown-info{flex:1}
+.cd-num{font-size:2.4rem;font-weight:800;color:var(--acc);font-family:'Space Mono',monospace}
+.cd-unit{font-size:.7rem;color:var(--muted);font-family:'Space Mono',monospace}
+.cd-label{font-size:.78rem;color:var(--muted);margin-top:4px}
+.cd-bar-wrap{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-top:12px}
+.cd-bar{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--acc),var(--warn));
+  transition:width .9s ease}
+.cd-stats{display:flex;gap:14px;margin-top:10px;flex-wrap:wrap}
+.cd-stat{font-size:.68rem;font-family:'Space Mono',monospace;color:var(--muted)}
+.cd-stat strong{color:var(--text)}
+
+/* Tips */
+.card-tips{grid-column:1/3;grid-row:6/7}
+.tips-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.tip{background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:10px;padding:13px}
+.tip-icon{font-size:1.4rem;margin-bottom:5px}
+.tip-title{font-size:.75rem;font-weight:700;margin-bottom:3px}
+.tip-body{font-size:.68rem;color:var(--muted);line-height:1.5}
+
+/* Features */
+.card-feat{grid-column:3/5;grid-row:6/7}
+.feat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-top:10px}
+.feat-item{background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:8px;padding:9px}
+.feat-name{font-size:.62rem;color:var(--muted);font-family:'Space Mono',monospace;text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px}
+.feat-num{font-size:1rem;font-weight:700;font-family:'Space Mono',monospace}
+
+/* ── MODAL (snapshot viewer + reset confirm) ── */
+.modal-bg{position:fixed;inset:0;background:rgba(4,6,13,.85);
+  z-index:500;display:none;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+.modal-bg.show{display:flex}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:16px;
+  padding:28px;max-width:560px;width:95%;max-height:85vh;overflow-y:auto;position:relative}
+.modal h2{font-size:1.1rem;font-weight:800;margin-bottom:6px}
+.modal-sub{font-size:.72rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:20px}
+.modal-close{position:absolute;top:16px;right:18px;background:none;border:none;
+  color:var(--muted);font-size:1.3rem;cursor:pointer;line-height:1}
+.modal-close:hover{color:var(--text)}
+.snap-section{margin-bottom:16px}
+.snap-title{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+  font-family:'Space Mono',monospace;margin-bottom:8px;border-bottom:1px solid var(--border);padding-bottom:4px}
+.snap-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.snap-item{background:rgba(255,255,255,.03);border-radius:8px;padding:8px 10px}
+.snap-key{font-size:.62rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:2px}
+.snap-val{font-size:.88rem;font-weight:700}
+.snap-bpm-chart{margin-top:10px}
+.modal-actions{display:flex;gap:10px;margin-top:20px;justify-content:flex-end}
+.btn-cancel{padding:8px 18px;border-radius:8px;border:1px solid var(--border);
+  background:transparent;color:var(--muted);font-family:'Space Mono',monospace;
+  font-size:.75rem;cursor:pointer}
+.btn-confirm-reset{padding:8px 18px;border-radius:8px;border:1px solid rgba(239,68,68,.5);
+  background:rgba(239,68,68,.12);color:#ef4444;font-family:'Space Mono',monospace;
+  font-size:.75rem;cursor:pointer;font-weight:700}
+.btn-confirm-reset:hover{background:rgba(239,68,68,.25)}
+
+/* Connection overlay */
+#overlay{position:fixed;inset:0;background:rgba(4,6,13,.96);display:flex;
+  flex-direction:column;align-items:center;justify-content:center;z-index:1000;gap:14px;transition:opacity .5s}
+#overlay.hide{opacity:0;pointer-events:none}
+.spinner{width:44px;height:44px;border:3px solid var(--border);
+  border-top-color:var(--acc);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Responsive */
+@media(max-width:1100px){
+  .grid{grid-template-columns:repeat(2,1fr);padding:14px}
+  .card-bpm,.card-chart,.card-train,.card-countdown,.card-tips,.card-feat{grid-column:1/3}
+  .card-daily{grid-column:1/2}
+}
+@media(max-width:640px){
+  .grid{grid-template-columns:1fr}
+  .card,.card-bpm,.card-chart,.card-train,.card-countdown,.card-tips,.card-feat,.card-daily{grid-column:1/2}
+  .tips-grid,.feat-grid,.snap-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- Connection overlay -->
+<div id="overlay">
+  <div class="spinner"></div>
+  <div style="font-size:1rem;font-weight:700;color:var(--muted)">Connecting to Heart Monitor</div>
+  <div style="font-size:.75rem;color:var(--muted);font-family:'Space Mono',monospace">{{ esp_ip }}</div>
+</div>
+
+<!-- Reset confirm modal -->
+<div class="modal-bg" id="modal-reset">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('modal-reset')">✕</button>
+    <h2>⚠️ Reset All Data?</h2>
+    <div class="modal-sub">This will clear all readings, models, and logs.<br>A full snapshot will be saved to <code>data/pre_reset_snapshot.json</code> first.</div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('modal-reset')">Cancel</button>
+      <button class="btn-confirm-reset" onclick="confirmReset()">Yes, Reset Everything</button>
+    </div>
+  </div>
+</div>
+
+<!-- Snapshot viewer modal -->
+<div class="modal-bg" id="modal-snap">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('modal-snap')">✕</button>
+    <h2>📸 Pre-Reset Snapshot</h2>
+    <div class="modal-sub" id="snap-meta">Loading…</div>
+    <div id="snap-body"></div>
+  </div>
+</div>
+
+<!-- Header -->
+<header>
+  <div class="logo">
+    <div class="pulse-dot"></div>
+    Heart Health Monitor
+  </div>
+  <div class="hbar">
+    <div class="pill pill-warn" id="conn-pill">⬤ Connecting</div>
+    <div class="pill pill-ml" id="ml-pill" style="display:none">🤖 ML Active</div>
+    <span style="font-size:.7rem;color:var(--muted);font-family:'Space Mono',monospace" id="total-pill">0 readings</span>
+    <button class="btn-snap" onclick="openSnapshot()">📸 Snapshot</button>
+    <button class="btn-reset" onclick="openModal('modal-reset')">🔄 Reset</button>
+  </div>
+</header>
+
+<div class="grid">
+
+  <!-- BPM -->
+  <div class="card card-bpm" style="--i:0">
+    <div class="card-label">Live Heart Rate</div>
+    <div class="bpm-value" id="bpm-val">--</div>
+    <div class="bpm-unit">beats per minute</div>
+    <div class="bpm-ring">
+      <svg viewBox="0 0 100 100" width="100" height="100">
+        <defs>
+          <linearGradient id="rg" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#e8365d"/>
+            <stop offset="100%" stop-color="#ff7c5c"/>
+          </linearGradient>
+        </defs>
+        <circle class="ring-bg" cx="50" cy="50" r="42"/>
+        <circle class="ring-fg" id="bpm-ring" cx="50" cy="50" r="42"/>
+      </svg>
+      <div class="ring-center"><span id="bpm-zone">—</span><span>zone</span></div>
+    </div>
+  </div>
+
+  <!-- Health -->
+  <div class="card card-health" style="--i:1">
+    <div class="card-label">Heart Health</div>
+    <div class="health-badge" id="health-badge">—</div>
+    <div class="proba-bars">
+      <div class="proba-row"><span class="plabel">Poor</span><div class="pbar-bg"><div class="pbar-fg" id="pb0" style="width:0%;background:#ef4444"></div></div><span class="pval" id="pv0">0%</span></div>
+      <div class="proba-row"><span class="plabel">Fair</span><div class="pbar-bg"><div class="pbar-fg" id="pb1" style="width:0%;background:#f59e0b"></div></div><span class="pval" id="pv1">0%</span></div>
+      <div class="proba-row"><span class="plabel">Good</span><div class="pbar-bg"><div class="pbar-fg" id="pb2" style="width:0%;background:#10b981"></div></div><span class="pval" id="pv2">0%</span></div>
+      <div class="proba-row"><span class="plabel">Excellent</span><div class="pbar-bg"><div class="pbar-fg" id="pb3" style="width:0%;background:#06b6d4"></div></div><span class="pval" id="pv3">0%</span></div>
+    </div>
+  </div>
+
+  <!-- Improve -->
+  <div class="card card-improve" style="--i:2">
+    <div class="card-label">Improvement Potential</div>
+    <div class="improve-arc">
+      <svg viewBox="0 0 190 95">
+        <path class="arc-bg" d="M 18 90 A 76 76 0 0 1 172 90"/>
+        <path class="arc-fg" id="arc-fg" d="M 18 90 A 76 76 0 0 1 172 90"/>
+      </svg>
+      <div class="improve-center">
+        <div class="improve-number" id="improve-val">--</div>
+        <div class="improve-sub">/ 100</div>
+      </div>
+    </div>
+    <div style="font-size:.7rem;color:var(--muted);font-family:'Space Mono',monospace;margin-top:6px" id="improve-hint">Awaiting data…</div>
+  </div>
+
+  <!-- Activity -->
+  <div class="card card-activity" style="--i:3">
+    <div class="card-label">Movement (MPU6050)</div>
+    <div class="act-val" id="act-val">--</div>
+    <div style="font-size:.7rem;color:var(--muted);font-family:'Space Mono',monospace;margin-top:3px">vector magnitude</div>
+    <div class="act-bar-wrap"><div class="act-bar" id="act-bar" style="width:0%"></div></div>
+    <div class="axes">AX <span id="ax-v">--</span>&nbsp; AY <span id="ay-v">--</span>&nbsp; AZ <span id="az-v">--</span></div>
+  </div>
+
+  <!-- Chart -->
+  <div class="card card-chart" style="--i:4">
+    <div class="card-label">Live BPM — last 60 readings</div>
+    <div class="chart-wrap"><canvas id="bpm-chart"></canvas></div>
+  </div>
+
+  <!-- Daily -->
+  <div class="card card-daily" style="--i:5">
+    <div class="card-label">Today's Summary</div>
+    <div class="stat-row"><span class="stat-key">Readings</span><span class="stat-val" id="d-count">--</span></div>
+    <div class="stat-row"><span class="stat-key">Avg BPM</span><span class="stat-val" id="d-avg">--</span></div>
+    <div class="stat-row"><span class="stat-key">Max BPM</span><span class="stat-val" id="d-max">--</span></div>
+    <div class="stat-row"><span class="stat-key">Min BPM</span><span class="stat-val" id="d-min">--</span></div>
+    <div class="stat-row"><span class="stat-key">Std Dev</span><span class="stat-val" id="d-std">--</span></div>
+    <div class="stat-row"><span class="stat-key">Duration</span><span class="stat-val" id="d-dur">--</span></div>
+  </div>
+
+  <!-- ── TRAINING PANEL ── -->
+  <div class="card card-train" style="--i:6">
+    <div class="train-header">
+      <div class="card-label" style="margin:0">Random Forest Training</div>
+      <div class="train-phase-badge phase-idle" id="train-phase-badge">idle</div>
+    </div>
+    <div class="train-bar-wrap">
+      <div class="train-bar" id="train-bar" style="width:0%"></div>
+    </div>
+    <div class="train-message" id="train-message">Waiting for enough data…</div>
+    <div class="train-meta">
+      <div class="train-meta-item">Run <strong id="tm-count">0</strong></div>
+      <div class="train-meta-item">Windows <strong id="tm-windows">—</strong></div>
+      <div class="train-meta-item">Rows <strong id="tm-rows">—</strong></div>
+      <div class="train-meta-item">Last <strong id="tm-last">—</strong></div>
+    </div>
+    <div class="train-log" id="train-log">
+      <div class="log-line">⏳ Awaiting first training trigger…</div>
+    </div>
+  </div>
+
+  <!-- ── COUNTDOWN ── -->
+  <div class="card card-countdown" style="--i:7">
+    <div class="card-label">Next Training Trigger</div>
+    <div class="countdown-ring-wrap">
+      <svg class="countdown-svg" viewBox="0 0 80 80" width="80" height="80">
+        <circle cx="40" cy="40" r="33" fill="none" stroke="var(--border)" stroke-width="7"/>
+        <circle cx="40" cy="40" r="33" fill="none" stroke="var(--acc)" stroke-width="7"
+          stroke-linecap="round" stroke-dasharray="207"
+          id="cd-ring" style="stroke-dashoffset:0;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset .9s ease"/>
+      </svg>
+      <div class="countdown-info">
+        <div class="cd-num" id="cd-num">--</div>
+        <div class="cd-unit">readings remaining</div>
+        <div class="cd-label" id="cd-label">Collecting data before first train…</div>
+      </div>
+    </div>
+    <div class="cd-bar-wrap">
+      <div class="cd-bar" id="cd-bar" style="width:0%"></div>
+    </div>
+    <div class="cd-stats">
+      <div class="cd-stat">Since last train <strong id="cd-since">0</strong></div>
+      <div class="cd-stat">Trigger every <strong id="cd-every">60</strong> readings</div>
+      <div class="cd-stat">Total trains <strong id="cd-trains">0</strong></div>
+      <div class="cd-stat">Total readings <strong id="cd-total">0</strong></div>
+    </div>
+  </div>
+
+  <!-- Tips -->
+  <div class="card card-tips" style="--i:8">
+    <div class="card-label">Health Suggestions</div>
+    <div class="tips-grid" id="tips-grid">
+      <div class="tip"><div class="tip-icon">💓</div><div class="tip-title">Awaiting data</div><div class="tip-body">Connect ESP8266 to begin.</div></div>
+      <div class="tip"><div class="tip-icon">📡</div><div class="tip-title">ESP IP</div><div class="tip-body">{{ esp_ip }}</div></div>
+    </div>
+  </div>
+
+  <!-- Features -->
+  <div class="card card-feat" style="--i:9">
+    <div class="card-label">Feature Vector (RF Input)</div>
+    <div class="feat-grid">
+      <div class="feat-item"><div class="feat-name">Avg BPM</div><div class="feat-num" id="f-avg">--</div></div>
+      <div class="feat-item"><div class="feat-name">HRV (RMSSD)</div><div class="feat-num" id="f-rmssd">--</div></div>
+      <div class="feat-item"><div class="feat-name">BPM StdDev</div><div class="feat-num" id="f-std">--</div></div>
+      <div class="feat-item"><div class="feat-name">HR Range</div><div class="feat-num" id="f-range">--</div></div>
+      <div class="feat-item"><div class="feat-name">Avg Activity</div><div class="feat-num" id="f-act">--</div></div>
+      <div class="feat-item"><div class="feat-name">Peak Activity</div><div class="feat-num" id="f-maxact">--</div></div>
+    </div>
+  </div>
+
+</div><!-- /grid -->
+
+<script>
+// ── Chart ────────────────────────────────────────────────────────────────────
+const ctx  = document.getElementById('bpm-chart').getContext('2d');
+const grad = ctx.createLinearGradient(0,0,0,190);
+grad.addColorStop(0,'rgba(232,54,93,.3)');
+grad.addColorStop(1,'rgba(232,54,93,0)');
+const chart = new Chart(ctx,{
+  type:'line',
+  data:{labels:[],datasets:[{label:'BPM',data:[],borderColor:'#e8365d',
+    borderWidth:2,backgroundColor:grad,fill:true,tension:.4,pointRadius:0,pointHoverRadius:4}]},
+  options:{responsive:true,maintainAspectRatio:false,animation:{duration:250},
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#5a6080',maxTicksLimit:8,font:{family:'Space Mono',size:10}}},
+      y:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#5a6080',font:{family:'Space Mono',size:10}},suggestedMin:40,suggestedMax:120}
+    }}
+});
+
+function pushChart(h){
+  if(!h||!h.length)return;
+  chart.data.labels=h.map(r=>r.ts.slice(11,19));
+  chart.data.datasets[0].data=h.map(r=>r.bpm);
+  chart.update('none');
+}
+
+// ── BPM ring ─────────────────────────────────────────────────────────────────
+function updateRing(bpm){
+  const pct=Math.min(Math.max((bpm-40)/120,0),1);
+  const c=2*Math.PI*42;
+  document.getElementById('bpm-ring').style.strokeDashoffset=c-(pct*c);
+  let z='Normal';
+  if(bpm<50)z='Low';else if(bpm>100)z='High';else if(bpm>=60&&bpm<=80)z='Optimal';
+  document.getElementById('bpm-zone').textContent=z;
+}
+
+// ── Improve arc ───────────────────────────────────────────────────────────────
+function updateArc(s){
+  document.getElementById('arc-fg').style.strokeDashoffset=282-(282*(s/100));
+  const h=['Keep pushing!','Stay consistent','Getting better','Almost there!','Near peak!'];
+  document.getElementById('improve-hint').textContent=h[Math.min(4,Math.floor(s/20))];
+}
+
+// ── Health badge ──────────────────────────────────────────────────────────────
+function updateHealth(pred){
+  const el=document.getElementById('health-badge');
+  const c=pred.health_color||'#888';
+  el.textContent=pred.health_label||'—';
+  el.style.background=c+'22'; el.style.borderColor=c+'66'; el.style.color=c;
+  (pred.proba||[0,0,0,0]).forEach((p,i)=>{
+    document.getElementById('pb'+i).style.width=p+'%';
+    document.getElementById('pv'+i).textContent=p+'%';
+  });
+}
+
+// ── Training panel ────────────────────────────────────────────────────────────
+const PHASE_CLASS={
+  idle:'phase-idle',building:'phase-building',scaling:'phase-scaling',
+  training_clf:'phase-training_clf',training_reg:'phase-training_reg',
+  saving:'phase-saving',done:'phase-done'
+};
+const trainLog=[];
+
+function updateTrain(ts){
+  const badge=document.getElementById('train-phase-badge');
+  badge.className='train-phase-badge '+(PHASE_CLASS[ts.phase]||'phase-idle');
+  badge.textContent=ts.phase;
+  document.getElementById('train-bar').style.width=ts.pct+'%';
+  document.getElementById('train-message').textContent=ts.message;
+  document.getElementById('tm-count').textContent=ts.train_count||0;
+  document.getElementById('tm-windows').textContent=ts.windows||'—';
+  document.getElementById('tm-rows').textContent=ts.rows||'—';
+  document.getElementById('tm-last').textContent=ts.finished_at?(ts.finished_at.slice(11,19)):'—';
+  // log
+  if(ts.message&&(trainLog.length===0||trainLog[trainLog.length-1]!==ts.message)){
+    trainLog.push({msg:ts.message,done:ts.phase==='done'});
+    if(trainLog.length>20)trainLog.shift();
+    const logEl=document.getElementById('train-log');
+    logEl.innerHTML=trainLog.map(l=>
+      `<div class="log-line${l.done?' done':''}">${l.msg}</div>`).join('');
+    logEl.scrollTop=logEl.scrollHeight;
+  }
+}
+
+// ── Countdown ─────────────────────────────────────────────────────────────────
+function updateCountdown(cd, totalReadings, trainCount){
+  const rem  = cd.remaining||0;
+  const tot  = cd.total||60;
+  const pct  = ((tot-rem)/tot)*100;
+  const circ = 2*Math.PI*33; // 207
+  document.getElementById('cd-ring').style.strokeDashoffset=circ-(pct/100*circ);
+  document.getElementById('cd-num').textContent=rem;
+  document.getElementById('cd-bar').style.width=pct+'%';
+  document.getElementById('cd-since').textContent=cd.since_last_train||0;
+  document.getElementById('cd-every').textContent=tot;
+  document.getElementById('cd-trains').textContent=trainCount||0;
+  document.getElementById('cd-total').textContent=totalReadings||0;
+  if(rem<=5&&rem>0){
+    document.getElementById('cd-label').textContent=`🔥 Training in ${rem} readings!`;
+  } else if(rem===0){
+    document.getElementById('cd-label').textContent='🌲 Training now…';
+  } else {
+    const needed=Math.max(0,30-totalReadings);
+    document.getElementById('cd-label').textContent=needed>0
+      ?`Need ${needed} more to unlock training`
+      :`${rem} readings until next RF train`;
+  }
+}
+
+// ── Daily ─────────────────────────────────────────────────────────────────────
+function updateDaily(s){
+  if(!s)return;
+  document.getElementById('d-count').textContent=s.count;
+  document.getElementById('d-avg').textContent=s.avg_bpm+' bpm';
+  document.getElementById('d-max').textContent=s.max_bpm+' bpm';
+  document.getElementById('d-min').textContent=s.min_bpm+' bpm';
+  document.getElementById('d-std').textContent='±'+s.std_bpm;
+  document.getElementById('d-dur').textContent=s.duration_min+' min';
+}
+
+// ── Tips ──────────────────────────────────────────────────────────────────────
+function updateTips(tips){
+  if(!tips||!tips.length)return;
+  document.getElementById('tips-grid').innerHTML=tips.map(t=>
+    `<div class="tip"><div class="tip-icon">${t.icon}</div>
+     <div class="tip-title">${t.title}</div>
+     <div class="tip-body">${t.body}</div></div>`).join('');
+}
+
+// ── Features ──────────────────────────────────────────────────────────────────
+function updateFeats(f){
+  if(!f)return;
+  document.getElementById('f-avg').textContent=f.avg_bpm;
+  document.getElementById('f-rmssd').textContent=f.rmssd;
+  document.getElementById('f-std').textContent=f.std_bpm;
+  document.getElementById('f-range').textContent=f.hr_range;
+  document.getElementById('f-act').textContent=f.avg_act;
+  document.getElementById('f-maxact').textContent=f.max_act;
+}
+
+// ── Main update ───────────────────────────────────────────────────────────────
+let connected=false;
+
+function applyUpdate(d){
+  if(!connected){
+    connected=true;
+    document.getElementById('overlay').classList.add('hide');
+    document.getElementById('conn-pill').className='pill pill-ok';
+    document.getElementById('conn-pill').textContent='⬤ Connected';
+  }
+  document.getElementById('bpm-val').textContent=d.bpm||'--';
+  document.getElementById('act-val').textContent=Math.round(d.activity||0);
+  document.getElementById('act-bar').style.width=Math.min((d.activity||0)/30000*100,100)+'%';
+  if(d.ax!==undefined){
+    document.getElementById('ax-v').textContent=d.ax;
+    document.getElementById('ay-v').textContent=d.ay;
+    document.getElementById('az-v').textContent=d.az;
+  }
+  if(d.pred){
+    updateHealth(d.pred);
+    updateRing(d.bpm||70);
+    updateArc(d.pred.improve_score||0);
+    document.getElementById('improve-val').textContent=Math.round(d.pred.improve_score||0);
+    updateFeats(d.pred.features);
+    if(d.pred.model_active)document.getElementById('ml-pill').style.display='';
+  }
+  if(d.train_state)updateTrain(d.train_state);
+  if(d.countdown)updateCountdown(d.countdown, d.total_readings, d.train_state?.train_count);
+  if(d.total_readings!==undefined)document.getElementById('total-pill').textContent=d.total_readings+' readings';
+  updateTips(d.tips);
+  updateDaily(d.summary);
+  pushChart(d.history);
+}
+
+// ── Socket.IO ─────────────────────────────────────────────────────────────────
+const socket=io();
+socket.on('update',applyUpdate);
+
+socket.on('train_progress',ts=>{
+  updateTrain(ts);
+});
+
+socket.on('reset_done',data=>{
+  trainLog.length=0;
+  document.getElementById('train-log').innerHTML='<div class="log-line">🔄 Reset complete — awaiting new data…</div>';
+  document.getElementById('ml-pill').style.display='none';
+  if(data.snapshot){
+    showSnapshotModal(data.snapshot);
+  }
+});
+
+socket.on('disconnect',()=>{
+  connected=false;
+  document.getElementById('conn-pill').className='pill pill-warn';
+  document.getElementById('conn-pill').textContent='⬤ Reconnecting';
+});
+
+// ── Initial snapshot ──────────────────────────────────────────────────────────
+fetch('/api/snapshot').then(r=>r.json()).then(d=>{
+  if(d.pred&&Object.keys(d.pred).length){
+    applyUpdate({bpm:d.pred.features?.avg_bpm||0,activity:0,ts:'',ax:0,ay:0,az:0,
+      pred:d.pred,tips:d.tips,summary:d.summary,history:d.history,
+      countdown:d.countdown,total_readings:d.total_readings,train_state:d.train_state});
+  }
+});
+
+// ── Modal helpers ─────────────────────────────────────────────────────────────
+function openModal(id){document.getElementById(id).classList.add('show')}
+function closeModal(id){document.getElementById(id).classList.remove('show')}
+
+function confirmReset(){
+  closeModal('modal-reset');
+  fetch('/api/reset',{method:'POST'}).catch(()=>{});
+}
+
+function openSnapshot(){
+  fetch('/api/pre_reset_snapshot').then(r=>{
+    if(!r.ok)throw new Error('No snapshot');
+    return r.json();
+  }).then(snap=>{
+    showSnapshotModal(snap);
+  }).catch(()=>{
+    alert('No pre-reset snapshot found yet.\nA snapshot is saved automatically when you reset.');
+  });
+}
+
+function showSnapshotModal(snap){
+  document.getElementById('snap-meta').textContent=
+    `Reset at ${snap.reset_at || '—'}  ·  ${snap.total_readings||0} readings before reset`;
+
+  const pred=snap.prediction||{};
+  const sum=snap.daily_summary||{};
+  const feat=pred.features||{};
+
+  document.getElementById('snap-body').innerHTML=`
+    <div class="snap-section">
+      <div class="snap-title">Health Prediction</div>
+      <div class="snap-grid">
+        <div class="snap-item"><div class="snap-key">Health Label</div><div class="snap-val" style="color:${pred.health_color||'#888'}">${pred.health_label||'—'}</div></div>
+        <div class="snap-item"><div class="snap-key">Improve Score</div><div class="snap-val" style="color:#0ee6b4">${pred.improve_score||'—'} / 100</div></div>
+        <div class="snap-item"><div class="snap-key">Model Active</div><div class="snap-val">${pred.model_active?'Yes ✅':'No (rules)'}</div></div>
+        <div class="snap-item"><div class="snap-key">Training Runs</div><div class="snap-val">${(snap.train_state||{}).train_count||0}</div></div>
+      </div>
+    </div>
+    <div class="snap-section">
+      <div class="snap-title">Daily Summary</div>
+      <div class="snap-grid">
+        <div class="snap-item"><div class="snap-key">Avg BPM</div><div class="snap-val">${sum.avg_bpm||'—'}</div></div>
+        <div class="snap-item"><div class="snap-key">Max / Min</div><div class="snap-val">${sum.max_bpm||'—'} / ${sum.min_bpm||'—'}</div></div>
+        <div class="snap-item"><div class="snap-key">Readings</div><div class="snap-val">${sum.count||'—'}</div></div>
+        <div class="snap-item"><div class="snap-key">Duration</div><div class="snap-val">${sum.duration_min||'—'} min</div></div>
+      </div>
+    </div>
+    <div class="snap-section">
+      <div class="snap-title">Feature Vector</div>
+      <div class="snap-grid">
+        <div class="snap-item"><div class="snap-key">Avg BPM</div><div class="snap-val">${feat.avg_bpm||'—'}</div></div>
+        <div class="snap-item"><div class="snap-key">RMSSD (HRV)</div><div class="snap-val">${feat.rmssd||'—'}</div></div>
+        <div class="snap-item"><div class="snap-key">Std Dev</div><div class="snap-val">${feat.std_bpm||'—'}</div></div>
+        <div class="snap-item"><div class="snap-key">HR Range</div><div class="snap-val">${feat.hr_range||'—'}</div></div>
+      </div>
+    </div>
+    <div class="snap-section">
+      <div class="snap-title">Last 60 BPM readings</div>
+      <canvas id="snap-chart" height="70"></canvas>
+    </div>`;
+
+  openModal('modal-snap');
+
+  // mini chart in modal
+  const bpms=snap.last_60_bpm||[];
+  setTimeout(()=>{
+    const mc=document.getElementById('snap-chart');
+    if(!mc)return;
+    new Chart(mc.getContext('2d'),{
+      type:'line',
+      data:{labels:bpms.map((_,i)=>i+1),datasets:[{data:bpms,borderColor:'#e8365d',
+        borderWidth:1.5,pointRadius:0,fill:false,tension:.4}]},
+      options:{responsive:true,plugins:{legend:{display:false}},animation:false,
+        scales:{x:{display:false},y:{ticks:{color:'#5a6080',font:{family:'Space Mono',size:9}},
+          grid:{color:'rgba(255,255,255,.04)'}}}}
+    });
+  },80);
+}
+
+// Close modals on bg click
+document.querySelectorAll('.modal-bg').forEach(el=>{
+  el.addEventListener('click',e=>{ if(e.target===el)el.classList.remove('show'); });
+});
+</script>
+</body>
+</html>
